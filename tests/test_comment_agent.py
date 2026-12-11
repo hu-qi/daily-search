@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,11 @@ def test_why_without_argument_explains_policy(config) -> None:
 
 
 def test_why_finds_snapshot_entry(config, tmp_path: Path) -> None:
+    # 快照有 14 天保留期（retention_days）：日期必须相对「今天」，
+    # 否则写死的 2026-11-10/11 过期后 store.load() 会过滤掉条目，用例变红（曾发生）。
+    today = datetime.date.today()
+    first_seen = str(today - datetime.timedelta(days=1))
+    last_seen = str(today)
     store = SnapshotStore(tmp_path / "data", retention_days=14)
     store.save(
         "昇腾-cann",
@@ -91,17 +97,17 @@ def test_why_finds_snapshot_entry(config, tmp_path: Path) -> None:
                 url_hash="h",
                 norm_hash="n",
                 title="昇腾 CANN 8.0 发布",
-                first_seen="2026-11-10",
-                last_seen="2026-11-11",
+                first_seen=first_seen,
+                last_seen=last_seen,
             )
         ],
-        "2026-11-11",
+        last_seen,
     )
     response = _agent(config, store=store).handle(
         CommentRequest(body="/why https://example.com/1", author="a", author_association="OWNER")
     )
     assert "昇腾 CANN" in response.text
-    assert "2026-11-10" in response.text
+    assert first_seen in response.text
 
 
 def test_why_unknown_link(config, tmp_path: Path) -> None:
